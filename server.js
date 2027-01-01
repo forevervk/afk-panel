@@ -95,7 +95,7 @@ function inWindow(min, start, end) {
 let accounts = [];
 let members = [];   // {id, username, avatar, passHash, salt, webhook, createdAt, lastLogin, oauth:{access, refresh, exp}, lastCheck}
 const THEMES = ['falcon', 'draco', 'vamp'];
-let settings = { gate: { guildId: '', guildName: '', roles: [] }, maxPerMember: 5, webhook: '', theme: 'falcon', admin: null, bans: [], clan: { name: '', motto: '' }, announcement: null };
+let settings = { gate: { guildId: '', guildName: '', roles: [] }, maxPerMember: 5, webhook: '', theme: 'falcon', admin: null, bans: [], clan: { name: '', motto: '' }, announcement: null, warStart: Date.now() };
 const TAD_MS = 400 * 86400; // long-lived trusted-device cookie, seconds
 let events = [];
 
@@ -961,6 +961,34 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
+    // ---------- war of members (clan faction war) ----------
+    if (req.method === 'GET' && p === '/api/war') {
+      accounts.forEach((a) => a.flushStats());
+      const startDay = dayKeyFor(settings.warStart || 0);
+      const totals = { falcon: 0, draco: 0, vamp: 0 };
+      for (const a of accounts) {
+        if (a.owner === 'admin') continue;
+        const mm2 = members.find((x) => x.id === a.owner);
+        if (!mm2 || !mm2.faction || mm2.revoked || isBanned(mm2.id) || !(mm2.faction in totals)) continue;
+        for (const [day, ms] of Object.entries(a.stats.daily || {})) if (day >= startDay) totals[mm2.faction] += ms;
+      }
+      const sum = totals.falcon + totals.draco + totals.vamp;
+      const list = Object.keys(totals).map((id) => ({ id, ms: totals[id], pct: sum > 0 ? Math.round((totals[id] / sum) * 100) : 0 }));
+      list.sort((a, b) => b.ms - a.ms);
+      return json(res, 200, { factions: list, seasonStart: settings.warStart || 0, myFaction: isAdmin ? null : ((me && me.faction) || null) });
+    }
+    if (req.method === 'POST' && p === '/api/me/faction') {
+      if (isAdmin) return json(res, 400, { error: 'الأدمن ما يدخل الحرب' });
+      if (me.faction) return json(res, 400, { error: 'اخترت فريقك من قبل' });
+      const b = await readBody(req);
+      const fid = String(b.faction || '');
+      if (!THEMES.includes(fid)) return json(res, 400, { error: 'فريق غير معروف' });
+      me.faction = fid;
+      log(null, 'info', 'انضم لفريق ' + fid.toUpperCase() + ' في حرب الأعضاء', { name: me.username, owner: me.id, webhook: false });
+      save();
+      return json(res, 200, { ok: true, faction: fid });
+    }
+
     // ---------- admin ----------
     if (p.startsWith('/api/admin/')) {
       if (!isAdmin) return json(res, 403, { error: 'للأدمن بس' });
@@ -1125,6 +1153,26 @@ const server = http.createServer(async (req, res) => {
         accounts.forEach((a) => a.flushStats());
         const s = snapshot(); s.events = [];
         return json(res, 200, { value: Buffer.from(JSON.stringify(s)).toString('base64') });
+      }
+      if (req.method === 'GET' && p === '/api/admin/overview') {
+        accounts.forEach((a) => a.flushStats());
+        const mem = process.memoryUsage();
+        return json(res, 200, {
+          accounts: accounts.length,
+          online: accounts.filter((a) => a.inVoice).length,
+          members: members.length,
+          bannedCount: settings.bans.length,
+          totalHours: Math.round((accounts.reduce((s2, a) => s2 + a.stats.totalMs, 0) / 3600000) * 10) / 10,
+          uptimeHours: Math.round((process.uptime() / 3600) * 10) / 10,
+          memMB: Math.round(mem.rss / 1048576),
+          node: process.version,
+        });
+      }
+      if (req.method === 'POST' && p === '/api/admin/war/reset') {
+        settings.warStart = Date.now();
+        log(null, 'info', 'بدأت جولة جديدة من حرب الأعضاء', { name: 'الأدمن', webhook: true });
+        save();
+        return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'not found' });
     }
@@ -1711,6 +1759,21 @@ const PAGE = `<!doctype html>
   .lbinfo b{display:block;font-size:14px}
   .lbhrs{font-family:var(--fd2),'Cairo',sans-serif;color:var(--gold2);font-weight:800;flex:none;font-size:13px}
 
+  /* ================= WAR OF MEMBERS (clan war) ================= */
+  .warbar{display:flex;width:100%;height:36px;border-radius:12px;overflow:hidden;border:1px solid var(--line2);margin:14px 0;background:#00000030}
+  .warbar i{display:block;height:100%;min-width:2px;transition:width .8s cubic-bezier(.2,.8,.2,1);position:relative}
+  .warbar i:not(:last-child){border-inline-end:1px solid rgba(0,0,0,.35)}
+  .warlist{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+  .warrow{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.14)}
+  .warrow.lead{border-color:var(--gold);box-shadow:0 0 16px rgba(var(--gold-rgb),.22)}
+  .warrow svg{width:34px;height:34px;flex:none}
+  .warrow .wname{flex:1;min-width:0;font-weight:800;display:flex;align-items:center;gap:6px}
+  .warrow .wpct{font-family:var(--fd2),'Cairo',sans-serif;color:var(--gold2);font-weight:800;font-size:13px;flex:none}
+  .warrow .whrs{color:var(--mut);font-size:12px;flex:none}
+  .warcrown{font-size:15px}
+  #warJoin .thms .thm{cursor:pointer}
+  #warMine{display:flex;align-items:center;gap:8px}
+
   /* ================= ACHIEVEMENTS: HEATMAP + BADGES ================= */
   .achvw{margin-top:12px}
   .heat{display:flex;gap:2px;flex-wrap:wrap;margin-bottom:8px}
@@ -1782,6 +1845,8 @@ const PAGE = `<!doctype html>
     <symbol id="i-users" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-sword" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l2-2M16 16l5 5M19 21l2-2M9.5 5.5l2-2M6 3l2 2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 11v6"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/></symbol>
   </defs>
 </svg>
 
@@ -1867,6 +1932,7 @@ const PAGE = `<!doctype html>
   <nav class="tabs" id="tabs">
     <button class="tab act" data-v="acc"><svg><use href="#i-pick"/></svg>الحسابات</button>
     <button class="tab" data-v="lead"><svg><use href="#i-users"/></svg>الصدارة</button>
+    <button class="tab" data-v="war"><svg><use href="#i-sword"/></svg>حرب الأعضاء</button>
     <button class="tab" data-v="log"><svg><use href="#i-list"/></svg>السجل</button>
     <button class="tab" data-v="set"><svg><use href="#i-gear"/></svg>الإعدادات</button>
     <button class="tab adm" data-v="adm"><svg><use href="#i-shield"/></svg>الأدمن</button>
@@ -1899,6 +1965,25 @@ const PAGE = `<!doctype html>
     <div class="panel"><span class="crn a"></span><span class="crn b"></span>
       <div class="ptitle"><i></i>صدارة الكلان<small>حسب إجمالي ساعات التشغيل</small></div>
       <div id="lbRows"></div>
+    </div>
+  </div>
+
+  <!-- ===== war of members view ===== -->
+  <div class="view hide" id="v-war">
+    <div class="panel wide"><span class="crn a"></span><span class="crn b"></span>
+      <div class="ptitle"><i></i>حرب الأعضاء<small id="warSince"></small></div>
+      <div class="warbar" id="warBar"></div>
+      <div class="warlist" id="warList"></div>
+      <div id="warJoin" class="hide mt">
+        <div class="hint">اختر فريقك وانضم للحرب. الاختيار نهائي لين يبدأ الأدمن جولة جديدة.</div>
+        <div class="thms mt" id="warPick">
+          <button class="thm" data-f="falcon"><svg data-logo-t="falcon"></svg><b>FALCON</b></button>
+          <button class="thm" data-f="draco"><svg data-logo-t="draco"></svg><b>DRACO</b></button>
+          <button class="thm" data-f="vamp"><svg data-logo-t="vamp"></svg><b>VAMPIRES</b></button>
+        </div>
+      </div>
+      <div id="warMine" class="hide note mt"></div>
+      <button class="btn danger adm mt hide" id="warReset"><svg><use href="#i-sword"/></svg>بدء جولة جديدة (يصفّر نقاط الفرق)</button>
     </div>
   </div>
 
@@ -1949,6 +2034,11 @@ const PAGE = `<!doctype html>
   <!-- ===== admin view ===== -->
   <div class="view hide" id="v-adm">
     <div class="settings-grid">
+      <div class="panel"><span class="crn a"></span><span class="crn b"></span>
+        <div class="ptitle"><i></i>نظرة عامة على السيرفر</div>
+        <div class="note">معلومات تقنية سريعة عن حالة الموقع، تظهر للأدمن بس.</div>
+        <button class="btn gold w100 mt" id="ovBtn"><svg><use href="#i-info"/></svg>إظهار المعلومات</button>
+      </div>
       <div class="panel wide" id="gatePanel"><span class="crn a"></span><span class="crn b"></span>
         <div class="ptitle"><i></i>بوابة الرتب</div>
         <div id="oauthState"></div>
@@ -2129,6 +2219,19 @@ const PAGE = `<!doctype html>
       <button class="btn" id="aSave">حفظ</button>
       <button class="btn ghost" id="aCancel">إلغاء</button>
     </div>
+  </div>
+</div>
+
+<!-- ================= SERVER OVERVIEW (admin only) ================= -->
+<div class="modal" id="infoModal">
+  <div class="bd"></div>
+  <div class="panel"><span class="crn a"></span><span class="crn b"></span>
+    <div class="mhead">
+      <div class="ring"><div class="av"><svg style="width:22px;height:22px"><use href="#i-info"/></svg></div></div>
+      <div><b>نظرة عامة</b><small>مرئي للأدمن فقط</small></div>
+      <button class="btn ghost icon x" id="infoClose"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="mbody"><div class="rows" id="infoRows"></div></div>
   </div>
 </div>
 
@@ -2714,13 +2817,63 @@ $('tabs').onclick = (e) => {
 function setView(v){
   view = v;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('act', t.dataset.v === v));
-  ['acc','log','set','adm','lead'].forEach(x => $('v-' + x).classList.toggle('hide', x !== v));
+  ['acc','log','set','adm','lead','war'].forEach(x => $('v-' + x).classList.toggle('hide', x !== v));
   const el = $('v-' + v); el.classList.remove('view'); void el.offsetWidth; el.classList.add('view');
   if (v === 'log') loadLog();
   if (v === 'set') loadSettings();
   if (v === 'adm') loadAdmin();
   if (v === 'lead') loadLeaderboard();
+  if (v === 'war') loadWar();
 }
+const WAR_NAMES = { falcon: 'FALCON', draco: 'DRACO', vamp: 'VAMPIRES' };
+async function loadWar(){
+  try {
+    const w = await call('/api/war');
+    $('warSince').textContent = 'منذ ' + new Date(w.seasonStart).toLocaleDateString('ar-EG');
+    const top = w.factions[0];
+    $('warBar').innerHTML = w.factions.map((f) =>
+      '<i style="width:' + Math.max(f.pct, w.factions.some(x=>x.ms>0) ? 2 : 33) + '%;background:var(--wc-' + f.id + ',' + warColor(f.id) + ')" title="' + WAR_NAMES[f.id] + ' ' + f.pct + '%"></i>').join('');
+    $('warList').innerHTML = '';
+    w.factions.forEach((f) => {
+      const row = document.createElement('div');
+      row.className = 'warrow' + (top && f.ms > 0 && f.id === top.id ? ' lead' : '');
+      row.innerHTML = '<svg data-logo-t="' + f.id + '"></svg>' +
+        '<div class="wname">' + (top && f.ms > 0 && f.id === top.id ? '<span class="warcrown">👑</span>' : '') + WAR_NAMES[f.id] + '</div>' +
+        '<div class="whrs">' + Math.floor(f.ms / 3600000) + ' ساعة</div>' +
+        '<div class="wpct">' + f.pct + '%</div>';
+      $('warList').appendChild(row);
+    });
+    document.querySelectorAll('svg[data-logo-t]').forEach((s) => { if (!s.firstChild) { s.setAttribute('viewBox', '0 0 100 100'); s.innerHTML = LOGOS[s.dataset.logoT]; } });
+    $('warJoin').classList.toggle('hide', ME.kind === 'admin' || !!w.myFaction);
+    $('warMine').classList.toggle('hide', !w.myFaction);
+    if (w.myFaction) $('warMine').textContent = 'أنت مع ' + WAR_NAMES[w.myFaction] + ' في هذي الجولة 🔥';
+  } catch {}
+}
+function warColor(id){ return id === 'falcon' ? '#4da3ff' : id === 'draco' ? '#f5b041' : '#e0123a'; }
+document.querySelectorAll('#warPick [data-f]').forEach((b) => b.onclick = async () => {
+  SFX.click();
+  try { await call('/api/me/faction', { faction: b.dataset.f }); toast('انضميت لـ' + WAR_NAMES[b.dataset.f] + '!', 'ok'); loadWar(); }
+  catch (e) { toast(e.message || 'خطأ', 'bad'); }
+});
+$('warReset').onclick = async () => {
+  if (!confirm('تبدأ جولة جديدة؟ بتصفّر نقاط كل الفرق (بدون ما تمسح اختيار الفرق نفسه).')) return;
+  try { await call('/api/admin/war/reset', {}); toast('بدأت جولة جديدة من حرب الأعضاء', 'ok'); loadWar(); }
+  catch (e) { toast(e.message || 'خطأ', 'bad'); }
+};
+$('ovBtn').onclick = async () => {
+  try {
+    const o = await call('/api/admin/overview');
+    const rows = [
+      ['الحسابات المضافة', o.accounts], ['متصلة بالروم الحين', o.online], ['الأعضاء', o.members],
+      ['المحظورين', o.bannedCount], ['إجمالي ساعات التشغيل (كل الوقت)', o.totalHours + ' ساعة'],
+      ['مدة تشغيل السيرفر بدون توقف', o.uptimeHours + ' ساعة'], ['استهلاك الذاكرة', o.memMB + ' MB'], ['نسخة Node.js', o.node],
+    ];
+    $('infoRows').innerHTML = rows.map((r) => '<div class="row"><div style="flex:1">' + esc(r[0]) + '</div><b>' + esc(String(r[1])) + '</b></div>').join('');
+    $('infoModal').classList.add('open');
+  } catch (e) { toast(e.message || 'خطأ', 'bad'); }
+};
+$('infoClose').onclick = () => $('infoModal').classList.remove('open');
+document.querySelector('#infoModal .bd').onclick = () => $('infoModal').classList.remove('open');
 async function loadLeaderboard(){
   try {
     const list = await call('/api/leaderboard');
