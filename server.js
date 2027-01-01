@@ -1764,7 +1764,8 @@ const PAGE = `<!doctype html>
   .warbar i{display:block;height:100%;min-width:2px;transition:width .8s cubic-bezier(.2,.8,.2,1);position:relative}
   .warbar i:not(:last-child){border-inline-end:1px solid rgba(0,0,0,.35)}
   .warlist{display:flex;flex-direction:column;gap:10px;margin-top:4px}
-  .warrow{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.14)}
+  .warrow{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.14);animation:pop .35s cubic-bezier(.2,.9,.2,1) both;animation-delay:calc(var(--i,0) * 60ms);transition:transform .18s}
+  .warrow:hover{transform:translateY(-2px)}
   .warrow.lead{border-color:var(--gold);box-shadow:0 0 16px rgba(var(--gold-rgb),.22)}
   .warrow svg{width:34px;height:34px;flex:none}
   .warrow .wname{flex:1;min-width:0;font-weight:800;display:flex;align-items:center;gap:6px}
@@ -2834,8 +2835,9 @@ async function loadWar(){
     $('warBar').innerHTML = w.factions.map((f) =>
       '<i style="width:' + Math.max(f.pct, w.factions.some(x=>x.ms>0) ? 2 : 33) + '%;background:var(--wc-' + f.id + ',' + warColor(f.id) + ')" title="' + WAR_NAMES[f.id] + ' ' + f.pct + '%"></i>').join('');
     $('warList').innerHTML = '';
-    w.factions.forEach((f) => {
+    w.factions.forEach((f, i) => {
       const row = document.createElement('div');
+      row.style.setProperty('--i', i);
       row.className = 'warrow' + (top && f.ms > 0 && f.id === top.id ? ' lead' : '');
       row.innerHTML = '<svg data-logo-t="' + f.id + '"></svg>' +
         '<div class="wname">' + (top && f.ms > 0 && f.id === top.id ? '<span class="warcrown">👑</span>' : '') + WAR_NAMES[f.id] + '</div>' +
@@ -2851,9 +2853,11 @@ async function loadWar(){
 }
 function warColor(id){ return id === 'falcon' ? '#4da3ff' : id === 'draco' ? '#f5b041' : '#e0123a'; }
 document.querySelectorAll('#warPick [data-f]').forEach((b) => b.onclick = async () => {
+  if (b.disabled) return;
+  document.querySelectorAll('#warPick [data-f]').forEach((x) => x.disabled = true);
   SFX.click();
   try { await call('/api/me/faction', { faction: b.dataset.f }); toast('انضميت لـ' + WAR_NAMES[b.dataset.f] + '!', 'ok'); loadWar(); }
-  catch (e) { toast(e.message || 'خطأ', 'bad'); }
+  catch (e) { toast(e.message || 'خطأ', 'bad'); document.querySelectorAll('#warPick [data-f]').forEach((x) => x.disabled = false); }
 });
 $('warReset').onclick = async () => {
   if (!confirm('تبدأ جولة جديدة؟ بتصفّر نقاط كل الفرق (بدون ما تمسح اختيار الفرق نفسه).')) return;
