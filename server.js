@@ -499,6 +499,18 @@ setInterval(() => {
 // safety net: while yielded, re-check the owner's real voice state now and then
 setInterval(() => { accounts.forEach((a) => { if (a.yielded) a.verifyYield(); }); }, 45000);
 
+// safety net: an account that's connected, supposed to be in voice, not yielded and not
+// already waiting on a scheduled rejoin, but somehow isn't in voice — nudge it back in.
+// Covers rare missed/out-of-order VOICE_STATE_UPDATE events so a session never gets stuck silently.
+setInterval(() => {
+  for (const a of accounts) {
+    if (!a.running || a.yielded || a.inVoice || !a.target) continue;
+    if (a.rejoinAt > Date.now()) continue;
+    if (a.status !== 'connected') continue;
+    a.joinVoice();
+  }
+}, 20000);
+
 // schedule: start/stop on window edges
 setInterval(() => {
   const { min } = nowLocal();
