@@ -2962,11 +2962,23 @@ function tokShowMethod(m){
   document.querySelectorAll('.tokm').forEach((el) => el.classList.toggle('hide', el.id !== 'tokm-' + m));
   document.querySelectorAll('#tokHelpModal [data-m]').forEach((b) => b.classList.toggle('act', b.dataset.m === m));
 }
+let tokHelpOpened = false;
 $('tokHelpBtn').onclick = () => {
   $('tokHelpModal').classList.add('open');
+  tokHelpOpened = true;
   const guess = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'any';
   tokShowMethod(guess);
 };
+// after copying the token elsewhere and coming back to this tab, put the cursor right
+// in the paste box so pasting is one tap away (only if it's still empty, view is open, and
+// this actually followed the token-help flow — never steal focus at a random moment).
+function tokFocusOnReturn(){
+  if (!tokHelpOpened || view !== 'acc' || !authed) return;
+  const box = $('tk');
+  if (box && !box.value) { box.focus(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(tokFocusOnReturn, 150); });
+window.addEventListener('focus', () => setTimeout(tokFocusOnReturn, 150));
 $('tokHelpClose').onclick = () => $('tokHelpModal').classList.remove('open');
 document.querySelector('#tokHelpModal .bd').onclick = () => $('tokHelpModal').classList.remove('open');
 document.querySelectorAll('#tokHelpModal [data-m]').forEach((b) => b.onclick = () => tokShowMethod(b.dataset.m));
