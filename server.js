@@ -2259,17 +2259,59 @@ const PAGE = `<!doctype html>
       <button class="btn ghost icon x" id="tokHelpClose"><svg><use href="#i-x"/></svg></button>
     </div>
     <div class="mbody">
-      <ol class="note" style="padding-inline-start:18px;margin:0 0 10px">
-        <li>افتح أي متصفح (كروم/سفاري/فايرفوكس) وسجّل دخول على discord.com/login بحسابك.</li>
-        <li>أضف أي صفحة للمفضلة (Bookmark) بأي اسم، ثم عدّل رابطها والصق الكود اللي تحت مكانه كامل.</li>
-        <li>رجّع لنفس تبويب ديسكورد (وأنت مسجّل دخول) وافتح البوكماركلت من المفضلة.</li>
-        <li>بتطلع نافذة فيها التوكن، انسخه والصقه بالمربع فوق.</li>
-      </ol>
-      <div class="field">
-        <textarea readonly id="tokBookmarklet" style="min-height:70px;font-family:monospace;font-size:12px;direction:ltr;text-align:left">javascript:(function(){webpackChunkdiscord_app.push([[Symbol()],{},e=>{window.m=[];for(let c in e.c)m.push(e.c[c])}]);const t=m.find(x=>x?.exports?.default?.getToken)?.exports.default.getToken();prompt('Token (انسخه من هنا):',t)})();</textarea>
+      <div class="thms" style="grid-template-columns:repeat(3,1fr)">
+        <button type="button" class="thm" data-m="ios"><b>آيفون</b><small>الأسهل لو آيفون</small></button>
+        <button type="button" class="thm" data-m="android"><b>أندرويد</b><small>مرة وحدة وبعدها تلقائي</small></button>
+        <button type="button" class="thm" data-m="any"><b>أي متصفح</b><small>طريقة عامة</small></button>
       </div>
-      <button class="btn gold w100 mt" id="tokCopyBtn"><svg><use href="#i-info"/></svg>نسخ الكود</button>
-      <div class="hint mt">⚠️ التوكن = كلمة سر حسابك بالكامل. لا ترسله لأي حد، وحطه بس بموقعك الخاص.</div>
+
+      <div class="tokm hide" id="tokm-ios">
+        <ol class="note" style="padding-inline-start:18px;margin:10px 0">
+          <li>افتح تطبيق <b>الاختصارات Shortcuts</b> (تطبيق أصلي من آبل، موجود بكل آيفون) واضغط + لعمل اختصار جديد.</li>
+          <li>اضغط "إضافة إجراء" Add Action، ودوّر على <b>Run JavaScript on Webpage</b> وضيفه.</li>
+          <li>امسح أي كود موجود بصندوقه، والصق الكود اللي تحت مكانه.</li>
+          <li>سمّي الاختصار "جلب توكن" واحفظ. من إعدادات الاختصار (أيقونة ⓘ) فعّل "Show in Share Sheet".</li>
+          <li>روح لسفاري، سجّل دخول discord.com، اضغط زر المشاركة (Share) تحت، ودوّر على اختصار "جلب توكن" واضغطه.</li>
+          <li>بتطلع نافذة فيها التوكن — انسخه.</li>
+        </ol>
+        <div class="field"><textarea readonly id="tokCodeIos" style="min-height:70px;font-family:monospace;font-size:12px;direction:ltr;text-align:left">webpackChunkdiscord_app.push([[Symbol()],{},e=>{window.m=[];for(let c in e.c)m.push(e.c[c])}]);const t=m.find(x=>x?.exports?.default?.getToken)?.exports.default.getToken();prompt('Token (انسخه من هنا):',t)</textarea></div>
+        <button type="button" class="btn gold w100 mt" data-copy="tokCodeIos">نسخ الكود</button>
+      </div>
+
+      <div class="tokm hide" id="tokm-android">
+        <ol class="note" style="padding-inline-start:18px;margin:10px 0">
+          <li>نزّل متصفح <b>Kiwi Browser</b> (مجاني من Google Play) — يدعم إضافات كروم عادي.</li>
+          <li>جوا Kiwi روح لمتجر كروم (Chrome Web Store) وثبّت إضافة <b>Tampermonkey</b>.</li>
+          <li>اضغط أيقونة Tampermonkey أعلى المتصفح → "Create a new script".</li>
+          <li>امسح كل الكود الموجود، والصق الكود اللي تحت مكانه كامل، ثم احفظ (أيقونة 💾).</li>
+          <li>سجّل دخول discord.com بنفس المتصفح — التوكن بيطلع لك أوتوماتيك بنافذة، بدون ما تضغط أي شي.</li>
+          <li>بعد ما تاخذ التوكن، روح عطّل أو امسح السكربت من Tampermonkey عشان ما يطلع لك كل مرة.</li>
+        </ol>
+        <div class="field"><textarea readonly id="tokCodeAndroid" style="min-height:110px;font-family:monospace;font-size:12px;direction:ltr;text-align:left">// ==UserScript==
+// @name         FALCON - جلب التوكن
+// @match        https://discord.com/*
+// @grant        none
+// ==/UserScript==
+(function(){
+  webpackChunkdiscord_app.push([[Symbol()],{},e=>{window.m=[];for(let c in e.c)m.push(e.c[c])}]);
+  const t=m.find(x=>x?.exports?.default?.getToken)?.exports.default.getToken();
+  if (t) prompt('Token (انسخه من هنا):', t);
+})();</textarea></div>
+        <button type="button" class="btn gold w100 mt" data-copy="tokCodeAndroid">نسخ الكود</button>
+      </div>
+
+      <div class="tokm hide" id="tokm-any">
+        <ol class="note" style="padding-inline-start:18px;margin:10px 0">
+          <li>افتح أي متصفح وسجّل دخول على discord.com/login بحسابك.</li>
+          <li>أضف أي صفحة للمفضلة (Bookmark) بأي اسم، ثم عدّل رابطها والصق الكود اللي تحت مكانه كامل.</li>
+          <li>رجّع لنفس تبويب ديسكورد (وأنت مسجّل دخول) وافتح البوكماركلت من المفضلة.</li>
+          <li>بتطلع نافذة فيها التوكن، انسخه.</li>
+        </ol>
+        <div class="field"><textarea readonly id="tokBookmarklet" style="min-height:70px;font-family:monospace;font-size:12px;direction:ltr;text-align:left">javascript:(function(){webpackChunkdiscord_app.push([[Symbol()],{},e=>{window.m=[];for(let c in e.c)m.push(e.c[c])}]);const t=m.find(x=>x?.exports?.default?.getToken)?.exports.default.getToken();prompt('Token (انسخه من هنا):',t)})();</textarea></div>
+        <button type="button" class="btn gold w100 mt" data-copy="tokBookmarklet">نسخ الكود</button>
+      </div>
+
+      <div class="hint mt">⚠️ التوكن = كلمة سر حسابك بالكامل. لا ترسله لأي حد غير بموقعك الخاص.</div>
     </div>
   </div>
 </div>
@@ -2916,10 +2958,19 @@ $('ovBtn').onclick = async () => {
 };
 $('infoClose').onclick = () => $('infoModal').classList.remove('open');
 document.querySelector('#infoModal .bd').onclick = () => $('infoModal').classList.remove('open');
-$('tokHelpBtn').onclick = () => $('tokHelpModal').classList.add('open');
+function tokShowMethod(m){
+  document.querySelectorAll('.tokm').forEach((el) => el.classList.toggle('hide', el.id !== 'tokm-' + m));
+  document.querySelectorAll('#tokHelpModal [data-m]').forEach((b) => b.classList.toggle('act', b.dataset.m === m));
+}
+$('tokHelpBtn').onclick = () => {
+  $('tokHelpModal').classList.add('open');
+  const guess = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'any';
+  tokShowMethod(guess);
+};
 $('tokHelpClose').onclick = () => $('tokHelpModal').classList.remove('open');
 document.querySelector('#tokHelpModal .bd').onclick = () => $('tokHelpModal').classList.remove('open');
-$('tokCopyBtn').onclick = () => copyText($('tokBookmarklet').value);
+document.querySelectorAll('#tokHelpModal [data-m]').forEach((b) => b.onclick = () => tokShowMethod(b.dataset.m));
+document.querySelectorAll('#tokHelpModal [data-copy]').forEach((b) => b.onclick = () => copyText($(b.dataset.copy).value));
 async function loadLeaderboard(){
   try {
     const list = await call('/api/leaderboard');
