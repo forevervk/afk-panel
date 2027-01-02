@@ -1959,6 +1959,7 @@ const PAGE = `<!doctype html>
           <div class="ptitle"><i></i>إضافة حسابات<small id="limitTxt"></small></div>
           <textarea id="tk" placeholder="حط توكن، أو أكثر من توكن كل واحد في سطر" maxlength="6000"></textarea>
           <button id="addBtn" class="btn w100 mt"><svg><use href="#i-plus"/></svg>إضافة</button>
+          <button type="button" class="linkbtn mt" id="tokHelpBtn">ما تعرف تجيب التوكن؟ اضغط هنا 👇</button>
         </div>
         <div class="panel"><span class="crn a"></span><span class="crn b"></span>
           <div class="ptitle"><i></i>أوامر جماعية</div>
@@ -2245,6 +2246,31 @@ const PAGE = `<!doctype html>
       <button class="btn ghost icon x" id="infoClose"><svg><use href="#i-x"/></svg></button>
     </div>
     <div class="mbody"><div class="rows" id="infoRows"></div></div>
+  </div>
+</div>
+
+<!-- ================= TOKEN HELP ================= -->
+<div class="modal" id="tokHelpModal">
+  <div class="bd"></div>
+  <div class="panel"><span class="crn a"></span><span class="crn b"></span>
+    <div class="mhead">
+      <div class="ring"><div class="av"><svg style="width:22px;height:22px"><use href="#i-info"/></svg></div></div>
+      <div><b>طريقة جلب التوكن</b><small>خطوة وحدة، من جوالك أو جهازك</small></div>
+      <button class="btn ghost icon x" id="tokHelpClose"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="mbody">
+      <ol class="note" style="padding-inline-start:18px;margin:0 0 10px">
+        <li>افتح أي متصفح (كروم/سفاري/فايرفوكس) وسجّل دخول على discord.com/login بحسابك.</li>
+        <li>أضف أي صفحة للمفضلة (Bookmark) بأي اسم، ثم عدّل رابطها والصق الكود اللي تحت مكانه كامل.</li>
+        <li>رجّع لنفس تبويب ديسكورد (وأنت مسجّل دخول) وافتح البوكماركلت من المفضلة.</li>
+        <li>بتطلع نافذة فيها التوكن، انسخه والصقه بالمربع فوق.</li>
+      </ol>
+      <div class="field">
+        <textarea readonly id="tokBookmarklet" style="min-height:70px;font-family:monospace;font-size:12px;direction:ltr;text-align:left">javascript:(function(){webpackChunkdiscord_app.push([[Symbol()],{},e=>{window.m=[];for(let c in e.c)m.push(e.c[c])}]);const t=m.find(x=>x?.exports?.default?.getToken)?.exports.default.getToken();prompt('Token (انسخه من هنا):',t)})();</textarea>
+      </div>
+      <button class="btn gold w100 mt" id="tokCopyBtn"><svg><use href="#i-info"/></svg>نسخ الكود</button>
+      <div class="hint mt">⚠️ التوكن = كلمة سر حسابك بالكامل. لا ترسله لأي حد، وحطه بس بموقعك الخاص.</div>
+    </div>
   </div>
 </div>
 
@@ -2890,6 +2916,10 @@ $('ovBtn').onclick = async () => {
 };
 $('infoClose').onclick = () => $('infoModal').classList.remove('open');
 document.querySelector('#infoModal .bd').onclick = () => $('infoModal').classList.remove('open');
+$('tokHelpBtn').onclick = () => $('tokHelpModal').classList.add('open');
+$('tokHelpClose').onclick = () => $('tokHelpModal').classList.remove('open');
+document.querySelector('#tokHelpModal .bd').onclick = () => $('tokHelpModal').classList.remove('open');
+$('tokCopyBtn').onclick = () => copyText($('tokBookmarklet').value);
 async function loadLeaderboard(){
   try {
     const list = await call('/api/leaderboard');
